@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Driving task demo</title>
+    <link rel="icon" type="image/png" href="drive_env/core/assets/car_player.png" />
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: #0f0f12;
+        color: #e5e5e5;
+        font: 15px/1.4 system-ui, sans-serif;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        justify-content: space-between;
+        padding: 8px 12px;
+        background: #1a1a1f;
+      }
+      .keep { white-space: nowrap; }
+      kbd {
+        padding: 0 4px;
+        border: 1px solid #555;
+        border-radius: 3px;
+        font: inherit;
+      }
+      #status, #score { font-weight: bold; color: #4ade80; }
+      #score { font-size: 24px; }
+      #focus-hint { color: #fbbf24; }
+      .stage { position: relative; flex: 1; min-height: 0; }
+      /* | Auto width and height with both maximums keep the canvas's own shape at the largest size that fits */
+      #canvas {
+        position: absolute;
+        inset: 0;
+        margin: auto;
+        max-width: 100%;
+        max-height: 100%;
+        background: #101418;
+      }
+      .overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 24px;
+        text-align: center;
+        background: rgba(0, 0, 0, 0.85);
+      }
+      [hidden] { display: none; }
+      .overlay p { max-width: 30em; margin: 0; }
+      .overlay button {
+        padding: 10px 28px;
+        border: none;
+        border-radius: 8px;
+        background: #4caf50;
+        color: #fff;
+        font: bold 17px system-ui, sans-serif;
+        cursor: pointer;
+      }
+      .overlay button:hover { background: #45a049; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <span>
+        <span class="keep"><kbd>W</kbd> accelerate,</span> <span class="keep"><kbd>S</kbd> brake,</span>
+        <span class="keep"><kbd>A</kbd> <kbd>D</kbd> steer</span>
+        <span class="keep">(or <kbd>I</kbd> <kbd>K</kbd> <kbd>J</kbd> <kbd>L</kbd>)</span>
+      </span>
+      <span id="focus-hint" hidden>Click the road to keep steering</span>
+      <span id="status"></span>
+    </div>
+    <div class="stage">
+      <canvas id="canvas" width="895" height="1075"></canvas>
+      <div class="overlay" id="overlay">
+        <p id="score" hidden></p>
+        <p id="message">Loading the simulator…</p>
+        <button type="button" id="start" hidden>Start driving</button>
+      </div>
+    </div>
+
+    <script type="module">
+      // | The game is the code repository's browser version, run unedited: the files under
+      // |  drive_env/ are copies of it, with the sprites shrunk to 256 pixels on their longest
+      // |  side (the game draws none larger than 135 pixels). This page loads them into Pyodide,
+      // |  a Python runtime for the browser, and plays one route per click.
+      import { loadPyodide } from 'https://cdn.jsdelivr.net/pyodide/v0.26.1/full/pyodide.mjs';
+
+      const PY_FILES = [
+        'drive_env/interface_web.py',
+        'drive_env/core/config.py',
+        'drive_env/core/mdp.py',
+        'drive_env/core/utils.py',
+        'drive_env/core/telemetry.py',
+        'drive_env/core/maps/objects.py',
+        'drive_env/core/maps/mapgenerator.py',
+      ];
+      const RULES =
+        'Drive to the end of the road. Your score drops by 10 for each car, deer or landslide ' +
+        'you hit, by 1 for each flag you miss, and by 1 for every two seconds on the road.';
+
+      const overlay = document.getElementById('overlay');
+      const scoreLine = document.getElementById('score');
+      const message = document.getElementById('message');
+      const startButton = document.getElementById('start');
+      const focusHint = document.getElementById('focus-hint');
+      const canvas = document.getElementById('canvas');
+
+      let pyodide;
+      let seeds;
+      let lastSeed;
+      let driving = false;
+
+      // | At the end of a route the game saves its recording as a file download, which is how
+      // |  the study collected data. The demo keeps nothing, so download links are not followed.
+      const followLink = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (!this.hasAttribute('download')) followLink.call(this);
+      };
+
+      // | Key releases that happen outside this frame never reach it, so a key held when focus
+      // |  leaves would stay pressed: release every key on blur.
+      window.addEventListener('blur', () => {
+        if (!seeds) return;  // the game is not imported yet
+        pyodide.runPython('for k in interface_web.keys: interface_web.keys[k] = False');
+        focusHint.hidden = !driving;
+      });
+      window.addEventListener('focus', () => { focusHint.hidden = true; });
+
+      function showOverlay(text, buttonLabel, score) {
+        scoreLine.textContent = score === undefined ? '' : `Final score: ${score.toFixed(2)}`;
+        scoreLine.hidden = score === undefined;
+        message.textContent = text;
+        startButton.textContent = buttonLabel;
+        startButton.hidden = false;
+        overlay.hidden = false;
+      }
+
+      async function load() {
+        pyodide = await loadPyodide();
+        await pyodide.loadPackage('numpy');
+        for (const dir of ['drive_env', 'drive_env/core', 'drive_env/core/maps']) pyodide.FS.mkdir(dir);
+        await Promise.all(PY_FILES.map(async (file) => {
+          const response = await fetch(file);
+          if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
+          pyodide.FS.writeFile(file, await response.text());
+        }));
+        // | Importing the game loads its sprites and starts listening for keys
+        await pyodide.runPythonAsync(
+          'from drive_env import interface_web\nawait interface_web.wait_for_images()');
+        // | The first six seeds are the six roads every participant in the study drove
+        seeds = pyodide.runPython('from drive_env.core.config import MAP_SEEDS; MAP_SEEDS[:6]').toJs();
+      }
+
+      // | Clicking the start button gave this frame keyboard focus, so the keys reach the game
+      async function drive() {
+        overlay.hidden = true;
+        const choices = seeds.filter((seed) => seed !== lastSeed);
+        lastSeed = choices[Math.floor(Math.random() * choices.length)];
+        driving = true;
+        try {
+          return await pyodide.runPythonAsync(`await interface_web.game_loop(seed=${lastSeed})`);
+        } finally {
+          driving = false;
+          focusHint.hidden = true;
+        }
+      }
+
+      startButton.addEventListener('click', async () => {
+        try {
+          const score = await drive();
+          // | Cover the game's end screen, whose last line names the download that did not happen
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#101418';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          showOverlay(RULES, 'Drive another route', score);
+        } catch (error) {
+          console.error(error);
+          showOverlay(`The game stopped with an error: ${error.message}`, 'Try again');
+        }
+      });
+
+      try {
+        await load();
+        showOverlay(RULES, 'Start driving');
+      } catch (error) {
+        console.error(error);
+        message.textContent = `The simulator could not load: ${error.message}`;
+      }
+    </script>
+  </body>
+</html>

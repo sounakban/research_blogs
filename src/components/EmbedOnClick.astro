@@ -1,0 +1,38 @@
+---
+// | An embedded page that loads only when the reader clicks its button, so readers who skip it
+// |  download nothing. `src` is a path under public/ or a full URL.
+import { withBase } from '../lib/url';
+
+interface Props {
+  src: string;
+  title: string;    // Accessible name of the embedded frame
+  button: string;   // Button label
+  note?: string;    // Line under the button, such as the download size
+  height?: number;  // Frame height in pixels
+}
+
+const { src, title, button, note, height = 560 } = Astro.props;
+const url = /^https?:/.test(src) ? src : withBase(src);
+---
+
+<div class="embed" data-src={url} data-title={title} style={`--embed-height: ${height}px`}>
+  <button type="button" class="embed-button">{button}</button>
+  {note && <p class="embed-note">{note}</p>}
+</div>
+
+<script>
+  // | Replace each placeholder with its frame on the first click
+  for (const box of document.querySelectorAll<HTMLElement>('.embed')) {
+    box.querySelector('button')?.addEventListener(
+      'click',
+      () => {
+        const frame = document.createElement('iframe');
+        frame.src = box.dataset.src ?? '';
+        frame.title = box.dataset.title ?? '';
+        box.replaceChildren(frame);
+        box.classList.add('loaded');
+      },
+      { once: true },
+    );
+  }
+</script>

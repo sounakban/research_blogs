@@ -1,0 +1,31 @@
+---
+// | A figure with an italic caption; the caption is the component's content.
+// |  `src` is a path under public/, served unchanged, so animated GIFs keep their animation.
+// |  The image links to its own file, so a click or tap opens it at full size for zooming
+// |  into detail that the text column shrinks, such as diagram labels on a phone.
+// |  The build numbers figures in page order (src/lib/figure-numbers.mjs) and the caption
+// |  starts with that number; a post links to a figure by its `id` with `[](#id)`.
+import { withBase } from '../lib/url';
+
+interface Props {
+  src: string;
+  alt: string;
+  width?: number;         // Display width in pixels; the image never grows past the text column
+  id?: string;            // Anchor that in-text links point at
+  figureNumber?: string;  // Set by the build, never written in a post
+}
+
+const { src, alt, width, id, figureNumber } = Astro.props;
+const url = withBase(src);
+---
+
+<figure class="figure" id={id}>
+  <a class="figure-link" href={url} title="Open full size">
+    <img src={url} alt={alt} width={width} loading="lazy" decoding="async" />
+  </a>
+  {(figureNumber || Astro.slots.has('default')) && (
+    <figcaption class="figure-caption">
+      {figureNumber && <span class="figure-number">Figure {figureNumber}.</span>} <slot />
+    </figcaption>
+  )}
+</figure>

@@ -1,0 +1,178 @@
+---
+title: "Inferring people's cognitive strategies from their behavior"
+description: "Cognition-conditioned deep inverse planning (CCDIP) trains one driving policy across many cognitive profiles, then runs it backwards to infer a driver's profile from their behavior."
+pubDate: 2026-12-10
+authors:
+  - Sounak Banerjee
+  - Deepak Edakkattil Gopinath
+  - Bonnie Yang
+  - Emily Sumner
+  - Guy Rosman
+  - Eugene Vinitsky
+  - Mark K Ho
+---
+import EmbedOnClick from '../../../components/EmbedOnClick.astro';
+import Figure from '../../../components/Figure.astro';
+
+The field of reinforcement learning (RL) has made great strides in recent years. Thanks to rapid improvements in RL training techniques, it is now possible to train artificial agents that can match, and frequently exceed, human performance in a wide range of tasks. However, human interaction remains a significant challenge for these agents, as they still rely heavily on explicit guidance (e.g., hand-crafted rewards, demonstrations, or direct feedback) to align their actions with people's intentions and values. This dependence limits their usefulness in settings that require personalized adaptation. In this post, we introduce cognition-conditioned deep inverse planning (CCDIP), an interpretable approach for estimating latent psychological parameters from observed behavior, which can facilitate automatic adaptation to individual needs through interactive experiences.
+
+To build systems capable of inferring these latent parameters, we must first account for the constraints that govern real-world human decision-making. Humans are resource-rational agents, which means that their limited cognitive resources constrain how they process available information. This, in turn, introduces systematic biases into their behavior. Computational cognitive modeling offers a framework for incorporating these biases into normative decision models, which can then be inverted to estimate individual bias parameters directly from observed behavior. 
+
+Although traditional models of resource-rational behavior accurately capture human choices in simple tasks, their applicability to real-world problems remains limited. Estimating a model's parameters requires model inversion: re-planning under each candidate combination of parameter values to find the one that best explains the observed behavior. Traditional planning algorithms find an optimal solution by iterating through all possible states in the environment, so even a single round of planning is costly in naturalistic, high-dimensional tasks. Repeating it for every parameter combination quickly becomes computationally intractable when the parameters are defined on a continuous space. To address this, we propose a cognition-conditioned deep RL model of behavior that amortizes the cost of re-planning: a single agent, trained with the cognitive parameters as input, can produce behavior for any parameter setting without planning from scratch. This offers a computationally tractable approach for estimating latent cognitive parameters from observed behavior in complex tasks.
+
+
+
+## Driving: A resource-rational interpretation
+
+On a busy road, a driver does not keep track of every object around them. Instead, they pay attention only to the objects most relevant to their immediate goal, such as the cars in the lane they are trying to move into, or just the nearest cars when cruising on the highway. Which objects a driver attends to also varies from person to person, depending on how far ahead they plan, how much risk they are willing to accept, and how much they can attend to at once.
+
+To model this attention-limited behavior, we implement a hierarchical metacognitive policy: a parameterized high-level (subtask selection) policy chooses a subtask, and a low-level (subtask) policy carries it out. In this context, a subtask represents a *scope-subgoal* pair, where the *scope* specifies the subset of objects the attention-limited subtask policy attends to while navigating toward the chosen *subgoal* (see [](#task-overview)).
+
+<Figure id="task-overview" src="ccdip/construal.gif" alt="The driving task as a participant sees it, beside the model's view of the same moment" width={600}>
+  Left: the driving task as a human participant sees it (browser interface). Right: the RL agent's view of the task. The cars it attends to stay solid, the cars it ignores fade, and the green circles are the subgoals it chooses along the way.
+</Figure>
+
+
+
+## A driving task built for studying attention
+
+In our task, the player controls a red car on a four-lane road seen from above and is told to reach the end of the road as quickly as possible while collecting flags and avoiding other objects. Every view mixes objects that matter with objects that do not, so a driver with limited attention has to choose. The same underlying simulation engine is used both for training the RL agent and for running human experiments. A demo map of the task is available for anyone interested in trying it out: click "Play the driving task" in the window below. Use W/I to accelerate, S/K to brake, and A/J or D/L to change lanes.
+
+<EmbedOnClick
+  src="ccdip/demo/"
+  title="Playable driving task"
+  button="Play the driving task"
+  note="Needs a keyboard. Loads a Python runtime and the simulator into your browser, about 10 MB."
+  height={640}
+/>
+
+We recruited 40 human subjects through Prolific, an online platform for recruiting research participants. Everyone drove the same six maps, in an order that varied across participants. We excluded 10 of the 240 recorded trials, which included drives with random key presses and long periods of inactivity, leaving data from 230 trials (about 240,000 timesteps) for our experiments. The recordings hold the position and velocity of every object and the participant's action.
+
+
+
+## A resource-rational model of behavior
+
+In our hierarchical model, the low-level subtask policy is a goal-conditioned agent that drives to a given destination while avoiding collisions with objects visible to it. The top-level subtask selection policy makes the metacognitive decisions: which objects the subtask policy attends to (keeping them visible to it) and its next destination. Therefore, to control the policy's metacognitive choices, we parameterize the subtask selection policy with four psychological parameters ([](#abstract-architecture))---two for outcome preferences and two representing cognitive costs:
+
+- **Collision preference**: a driver's tendency for collision avoidance.
+- **Flag preference**: a driver's preference for collecting flags, applied as the cost of the distance between a chosen subgoal and its nearest visible flag.
+- **Attention cost**: a driver's attention limit; how costly it is to attend to more objects.
+- **Subgoal-proximity cost**: the cost of choosing a subgoal close by, so a higher value makes the driver aim farther ahead (longer planning horizon).
+
+<Figure id="abstract-architecture" src="ccdip/schematic.jpg" alt="Diagram of a decision-maker whose cognitive profile guides a meta-policy that selects subtasks, each carried out by a lower-level policy">
+  How a resource-rational driver chooses subtasks. A subtask selection (meta-) policy (blue), which chooses subtasks rather than actions, picks each subtask (gray) from the current state and the driver's cognitive profile (green). A low-level subtask policy (orange) carries the subtask out, and its actions change the state of the task.
+</Figure>
+
+Both levels of the hierarchical policy are separate neural network architectures trained using proximal policy optimization (PPO). The complete architecture is illustrated in [](#detailed-architecture). The goal-conditioned subtask policy was rewarded for reaching any goal specified in its input observation and penalized for colliding with objects along the way. This enabled the network to learn actions that safely guided the agent to a given goal. The subtask policy was trained on 800 million simulator steps.
+
+To train the subtask selection policy, the cognitive profile (a set of parameter values) was passed to the neural network as part of its input observation. At the beginning of each training episode, a profile was drawn uniformly at random, and the episode's reward was calculated using that profile's costs and preferences. Consequently, to score well, the model had to learn optimal subtask selection strategies across distinct cognitive profiles. The subtask selection policy was trained on 1.5 billion simulation steps.
+
+<Figure id="detailed-architecture" src="ccdip/architecture.jpg" alt="Diagram of the two-level policy: a subtask selection policy conditioned on the cognitive profile picks a subgoal and a scope, and a subtask policy drives toward the subgoal">
+  CCDIP's two-level policy. The subtask selection policy (blue) receives the state and the cognitive profile (green) and picks a subgoal ("Goal"), then a scope ("Mask"). Its heuristic head, added after training, adjusts the scope choice with the attention heuristics described below. The subtask policy (orange) drives toward the subgoal, seeing only the cars in scope, until the subgoal is reached or passed.
+</Figure>
+
+Before fitting our model to behavioral data, we confirmed that it behaved predictably under different cognitive profiles. For example, given a higher attention cost, we expected the model to choose scopes with fewer cars, even though those scopes would lead to more crashes. To test our hypothesis, we simulated the model under different values of attention cost, while keeping other parameters fixed. The results ([](#attention-plot)) indicated that the profile input did, in fact, provide direct, interpretable control over the trade-off between attention capacity and performance.
+
+<Figure id="attention-plot" src="ccdip/cog-param-effects.png" alt="Line plot: as attention cost rises, the average number of cars in scope per step falls and the average number of crashes per episode rises">
+  The trained model under different attention costs (color), each point averaged over 40 simulated episodes. As the cost rises, the model keeps fewer cars in scope per step (horizontal axis, plotted from high to low) and crashes more per episode, from under 20 at zero cost to about 50. The band shows one standard error on either side.
+</Figure>
+
+
+
+## Inferring cognitive profiles: Model inversion
+
+To fit a profile, we use the likelihood: the probability that the model, given a profile, would have produced the exact actions the person took in the situations they were in. We look for the profile that maximizes this probability (maximum-likelihood estimation), separately for each episode.
+
+The recording contains the environment observation and a person's action at each timestep, but not their subtasks (subgoal and scope), which are latent psychological states. To compute the likelihood of a profile, we therefore sum over every subtask the person could have been pursuing at each moment, each weighted by how probable the profile makes it. Because a subtask persists until its subgoal is reached or passed, and guides the actions we observe, we can treat it as the hidden state of a hidden Markov model (where an unobserved state changes over time and produces what is observed). The forward algorithm then computes this sum over all possible sequences of subtasks in a single pass through the recording.
+
+This is where training a single model over a range of cognitive parameter combinations pays off: trying a new candidate profile means rerunning the trained subtask selection network on the recording, not training a new policy. The calculation is also differentiable throughout, so automatic differentiation gives the exact rate at which the likelihood changes with each parameter, and the fit moves the parameters in the direction that maximizes it (gradient ascent).
+
+The trained policy picks the scopes that best fit a given profile. However, in addition to cognitive limitations and psychological preferences, people's metacognitive decisions are also driven by rule-of-thumb heuristics, which are also unique to individuals. To account for the effects of such heuristics on behavior, we also add four attention heuristics to our model, each of which generates a heuristic score (weighted by the heuristic parameter values) for every possible scope:
+
+- **Inverse time to collision**: how soon the driver would hit the car directly ahead, measured as the closing speed divided by the gap, so it grows as a collision nears; counted only if that car is in scope.
+- **Cars in path**: the number of cars in scope that sit in the lanes between the driver and the subgoal.
+- **Nearest distance**: the distance to the closest car in a scope.
+- **Mean distance**: the average distance to all the cars in a scope.
+
+The heuristic score of each scope is added to the corresponding score produced by the subtask selection policy, which makes scopes with high heuristic scores more (if positive) or less (if negative) likely than the trained model alone would. Nothing is retrained: with every heuristic weight at zero, the model behaves exactly as trained. The heuristic parameters, in addition to the four model parameters, make eight free profile parameters that are fitted to the data.
+
+
+
+## Result 1: CCDIP recovers known profiles
+
+We first tested whether fitting the model to behavioral data from simulated agents with known cognitive profiles recovers the true values. We generated 100 simulated drivers with randomly drawn parameter values and had the trained policy (given each of the sampled parameter values as input) drive on six maps to produce 600 simulated episodes. We fitted every episode, averaged each driver's six estimates, and measured the correlation (r) between true and estimated values across the 100 drivers.
+
+| Parameter | r | 95% confidence interval |
+|:---:|:---:|:---:|
+| Flag preference | 0.75 | 0.65 to 0.83 |
+| Subgoal-proximity cost | 0.73 | 0.64 to 0.80 |
+| Attention cost | 0.58 | 0.44 to 0.70 |
+| Collision preference | 0.40 | 0.22 to 0.55 |
+| Inverse time-to-collision weight | 0.85 | 0.80 to 0.89 |
+| Mean-distance weight | 0.44 | 0.25 to 0.60 |
+| Nearest-distance weight | 0.25 | 0.03 to 0.45 |
+| Cars-in-path weight | 0.23 | 0.03 to 0.41 |
+
+Three of the eight parameters were recovered well, three were recovered moderately, and two poorly. The two poorly recovered heuristic parameters describe information that matters for reaching a subgoal without crashing, which the trained model may already have learned to use, leaving their weights little behavior to explain.
+
+
+
+## Result 2: Explaining human driving takes attention
+
+To identify the parameters most crucial for explaining human behavior in a complex task, we fitted the full model and two ablated versions of it, each with fewer free parameters, to every human episode:
+
+- **No-scopes model**: attention is free (attention cost fixed at zero) and heuristics are excluded; only the three remaining model parameters are fitted. Note that the model still chooses scopes, so it can ignore cars; it just has no incentive to do so.
+- **No-heuristics model**: adds the attention cost; all four model parameters fitted.
+- **Full model**: adds the four heuristic parameters; all eight parameters fitted.
+
+A model always fits at least as well as its own special case, so raw fit cannot decide between them. We scored each fit with the Bayesian information criterion (BIC), which combines how probable the model makes the recorded actions with a penalty for each free parameter. Lower BIC is better, and a difference of 10 or more is conventionally read as very strong evidence. For each pair of models, we averaged the per-episode BIC difference within each participant and tested these averages against zero with a Wilcoxon signed-rank test (a test on paired differences that does not assume a normal distribution), corrected for three comparisons with Holm's method. Confidence intervals come from resampling participants (bootstrapping).
+
+| Comparison | Mean BIC difference per episode | 95% confidence interval |
+|:---:|:---:|:---:|
+| Full minus no-heuristics | −80.7 | −90.3 to −71.1 |
+| No-heuristics minus no-scopes | −72.8 | −86.5 to −59.6 |
+| Full minus no-scopes | −153.5 | −173.1 to −133.1 |
+
+All three differences favor the larger model, each with a corrected p-value below 0.001. This suggests that the cost of attention and the attention heuristics each explain a distinct part of how people drove in this task. Episode by episode, the full model fit best by a BIC margin of at least 10 in 212 of the 230 episodes, and the no-heuristics model in 4. The no-scopes model was never the best fit, and the remaining 14 episodes had no clear winner.
+
+<Figure src="ccdip/fit-bic-counts.png" alt="Left: dot plots of per-episode BIC differences against the no-scopes model, mostly negative. Right: bar chart of how many episodes each model fits best">
+  Left: BIC difference between each larger model and the no-scopes model, one dot per episode; negative values favor the larger model. Diamond: mean; bar: 95% bootstrap interval over participants; gray band: differences smaller than 10. Right: episodes each model fit best by a BIC margin of at least 10 ("fully-parameterized" is the full model).
+</Figure>
+
+The no-scopes model has a quirk: attention costs it nothing, yet it still ignores cars that are irrelevant to its current subtask. We compared it with a full-visibility model, whose subtask policy always sees every car. The no-scopes model fit better by a large margin: a mean BIC difference of −862.9 per episode (95% confidence interval −953.5 to −775.4; p below 0.001). Even without any cost of attention, a tendency to ignore irrelevant cars helps describe how people drive.
+
+Finally, to check whether the fits reproduce how often each person crashes, we let the model drive each episode's road 20 times with that episode's fitted parameters. Across participants, a person's average crash rate and that of their fitted model correlated at r = 0.57.
+
+
+
+## Result 3: Cognitive profiles capture individual differences
+
+If a fitted parameter measures individual characteristics, the estimates from one person's drives should agree with each other more than with estimates from other people's drives. We measured this with intraclass correlation (ICC), a standard reliability metric for repeated measurements. The version we report, ICC(1,k), rates the reliability of a person's average over their k drives. A score near 1 means differences between people are much larger than the variation within each person's drives. A score near 0 or below means their differences could mostly be explained by random variation.
+
+| Parameter | ICC(1,k) | 95% confidence interval |
+|:---:|:---:|:---:|
+| Collision preference | 0.82 | 0.64 to 0.89 |
+| Subgoal-proximity cost | 0.81 | 0.70 to 0.88 |
+| Attention cost | 0.71 | 0.51 to 0.82 |
+| Flag preference | no variation between participants | |
+| Inverse time-to-collision weight | 0.45 | 0.00 to 0.66 |
+| Cars-in-path weight | 0.23 | −0.28 to 0.48 |
+| Nearest-distance weight | 0.24 | −0.15 to 0.47 |
+| Mean-distance weight | 0.25 | −0.22 to 0.50 |
+
+By a common guideline for ICC values (Koo and Li, 2016), three of the four model parameters characterize individual participants, with two (collision preference and subgoal proximity cost) showing good and one (attention cost) moderate reliability. Flag preference has no ICC: nearly every drive was fitted with a similarly low value, so participants' averages differed no more than drive-to-drive variation alone would produce. Further, the heuristic parameters are not reliable measures of a person's individual characteristics, which suggests that people's heuristics change from drive to drive. However, a more plausible explanation is that the weights are not estimated precisely enough to tell people apart.
+
+
+
+## Implications: Why CCDIP matters
+
+Our experiments carry several important implications. First, we show that accounting for cognitive limitations such as attention capacity is crucial for explaining human behavior in complex, naturalistic tasks. We also demonstrate that estimated psychological parameters can help us understand individual differences among drivers that govern behavior. CCDIP provides a computationally tractable and accurate approach for estimating cognitive profiles of resource-rational agents in an interpretable and generalizable manner.
+
+
+
+## About this post
+
+This post is based on the paper [Inferring cognitive profiles with cognition-conditioned deep inverse planning](https://arxiv.org/abs/2612.04336) by Sounak Banerjee, Deepak Edakkattil Gopinath, Bonnie Yang, Emily Sumner, Guy Rosman, Eugene Vinitsky and Mark K Ho.
+
+[Code](https://github.com/sounakban/CCDIP_Experiments) · [Documentation](https://sounakban.github.io/CCDIP_Experiments/)
+

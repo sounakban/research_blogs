@@ -1,0 +1,223 @@
+/* | The site's only style file: every page loads it (src/components/BaseHead.astro), so an edit
+   |  here restyles every post. Layouts, components and posts carry no styles of their own.
+   | Adapted from Bear Blog's default CSS (MIT License):
+   |  https://github.com/HermanMartinus/bearblog/blob/297026a877bc2ab2b3bdfbd6b9f7961c350917dd/templates/styles/blog/default.css */
+
+/* | ===== 1. Settings: change the look here first ===== */
+:root {
+  /* | Colors; the grays are "r, g, b" triplets, used as rgb(var(--gray)) */
+  --accent: #2337ff;
+  --accent-dark: #000d8a;
+  --black: 15, 18, 25;
+  --gray: 96, 115, 159;
+  --gray-light: 229, 233, 240;
+  --gray-dark: 34, 41, 57;
+  --gray-gradient: rgba(var(--gray-light), 50%), #fff;
+
+  /* | Text */
+  --font-body: var(--font-atkinson);  /* Loaded in astro.config.mjs (fonts) */
+  --text-size: 20px;                  /* Body text */
+  --text-size-narrow: 18px;           /* Body text on screens up to --narrow-width wide */
+  --line-height: 1.7;
+
+  /* | Layout */
+  --column-width: 720px;              /* Width of the text column */
+
+  /* | Heading sizes, relative to the body text */
+  --title-size: 2.4em;                /* Post title */
+  --h2-size: 1.7em;
+  --h3-size: 1.3em;
+  --h4-size: 1.15em;
+}
+
+/* | ===== 2. Page basics ===== */
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-body);
+  font-size: var(--text-size);
+  line-height: var(--line-height);
+  color: rgb(var(--gray-dark));
+  background: linear-gradient(var(--gray-gradient)) no-repeat;
+  background-size: 100% 600px;
+  overflow-wrap: break-word;
+}
+main {
+  width: var(--column-width);
+  max-width: calc(100% - 2em);
+  margin: 0 auto;
+  padding: 3em 0 1em;
+}
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 0 0 0.5rem;
+  line-height: 1.2;
+  color: rgb(var(--black));
+}
+h2 {
+  margin: 1.8em 0 0.5em;
+  font-size: var(--h2-size);
+}
+h3 {
+  margin: 1.5em 0 0.4em;
+  font-size: var(--h3-size);
+}
+h4 {
+  margin: 1.2em 0 0.4em;
+  font-size: var(--h4-size);
+}
+p {
+  margin: 0 0 1em;
+}
+strong,
+b {
+  font-weight: 700;
+}
+a {
+  color: var(--accent);
+}
+a:hover {
+  color: var(--accent-dark);
+}
+img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+code {
+  padding: 2px 5px;
+  background-color: rgb(var(--gray-light));
+  border-radius: 2px;
+}
+pre {
+  padding: 1.5em;
+  border-radius: 8px;
+}
+pre > code {
+  all: unset;
+}
+blockquote {
+  margin: 0;
+  padding: 0 0 0 20px;
+  font-size: 1.333em;
+  border-left: 4px solid var(--accent);
+}
+hr {
+  border: none;
+  border-top: 1px solid rgb(var(--gray-light));
+}
+
+/* | ===== 3. Post header (src/layouts/Post.astro) ===== */
+.post-header {
+  margin-bottom: 2.5em;
+  padding-bottom: 1.5em;
+  border-bottom: 1px solid rgb(var(--gray-light));
+}
+.post-title {
+  margin: 0 0 0.4em;
+  font-size: var(--title-size);
+  line-height: 1.15;
+}
+.post-authors {
+  margin: 0;
+}
+.post-date {
+  margin: 0.3em 0 0;
+  font-size: 0.95em;
+  color: rgb(var(--gray));
+}
+.post-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.2em;
+  margin-top: 0.8em;
+}
+
+/* | ===== 4. Figure (src/components/Figure.astro) ===== */
+.figure {
+  margin: 2em 0;
+  text-align: center;
+}
+/* | The link wraps only the image, so the caption is not a tap target. */
+.figure-link {
+  display: inline-block;
+  cursor: zoom-in;
+}
+.figure-caption {
+  margin-top: 0.5em;
+  font-size: 0.95em;
+  font-style: italic;
+  color: rgb(var(--gray));
+}
+/* | The figure number leads the caption in upright bold, as "Figure 1." does in a paper. */
+.figure-number {
+  font-style: normal;
+  font-weight: 700;
+}
+/* | MDX wraps the caption text in a paragraph, which would start a new line after the number;
+   |  shown inline, its first line continues from "Figure 1.". */
+.figure-caption > p:first-of-type {
+  display: inline;
+}
+
+/* | ===== 5. Click-to-load embed (src/components/EmbedOnClick.astro) ===== */
+.embed {
+  margin: 2em 0;
+  padding: 2em;
+  text-align: center;
+  border: 1px solid rgb(var(--gray-light));
+  border-radius: 8px;
+}
+.embed.loaded {
+  padding: 0;
+}
+.embed iframe {
+  display: block;
+  width: 100%;
+  height: var(--embed-height, 560px);  /* --embed-height is set per embed from its `height` prop */
+  border: 0;
+  border-radius: 8px;
+}
+.embed-button {
+  padding: 0.6em 1.2em;
+  font: inherit;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.embed-button:hover {
+  background: var(--accent-dark);
+}
+.embed-note {
+  margin: 0.75em 0 0;
+  font-size: 0.85em;
+  color: rgb(var(--gray));
+}
+
+/* | ===== 6. Site footer (src/components/Footer.astro) ===== */
+.site-footer {
+  padding: 2em 1em 4em;
+  font-size: 0.9em;
+  text-align: center;
+  color: rgb(var(--gray));
+}
+
+/* | ===== 7. Narrow screens ===== */
+@media (max-width: 720px) {
+  body {
+    font-size: var(--text-size-narrow);
+  }
+  main {
+    padding: 2em 0 1em;
+  }
+}
