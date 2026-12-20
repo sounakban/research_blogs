@@ -20,6 +20,7 @@ const posts = defineCollection({
         .array(z.object({ label: z.string(), href: z.string() }))
         .default([]),
       image: image().optional(),              // Preview image for social-media link cards
+      icon: z.string().optional(),            // Browser-tab icon, a path under public/; the site's icon when left out
     }),
 });
 

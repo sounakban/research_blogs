@@ -15,6 +15,7 @@ src/components/                      BaseHead (page metadata), Figure, EmbedOnCl
 src/lib/url.ts                       withBase(), which prefixes site-relative URLs with the base path
 src/lib/figure-numbers.mjs           numbers each post's figures at build time and fills in empty links to them
 src/styles/global.css                the site's only style file; its settings section sets the look of every post
+public/favicon.svg, favicon.ico      the site's icon, the initials "SB"; pages without an icon of their own use it
 public/<name>/                       a post's figures, animations and demo pages, served unchanged
 public/ccdip/demo/                   the playable driving task: index.html runs the game in the browser with Pyodide;
                                      drive_env/ and LICENSE are copies from the CCDIP_Experiments repository
@@ -28,3 +29,4 @@ public/ccdip/demo/                   the playable driving task: index.html runs 
 - **Styles:** layouts, components and posts carry no styles; everything is in `src/styles/global.css`. Demo pages under `public/` are the exception: each is a standalone page shown inside a frame, outside the site's layout, so it carries its own styles.
 - **The CCDIP demo's game files:** `public/ccdip/demo/drive_env/` holds the code repository's browser game (`drive_env/` at commit `c44ceee1d2c4395c808381b6cad6615ad03eec5d`). The Python files are unedited copies. The sprites are shrunk to 256 pixels on their longest side, because the game draws none larger than 135 pixels and the originals total 27 MB. To change the game, change it in the code repository and copy the files again.
 - **No listing page:** the site root redirects to the CCDIP post.
+- **Icons:** each post has its own browser-tab icon, set by `icon` in its front matter (the CCDIP post uses the game's ego-car sprite, `public/ccdip/icon.png`); BaseHead falls back to the site's icon when a page sets none. The site icon's letters are outlines of Atkinson Hyperlegible Bold, the site's font, so it looks the same whatever fonts the reader has.

@@ -20,7 +20,7 @@ npm run preview    # serves the built site from dist/
 ## Adding a post
 
 1. Create `src/content/posts/<name>/index.mdx`. The folder name becomes the post's address: `https://sounakban.github.io/research_blogs/<name>/`.
-2. Fill in the front matter. The fields are defined in `src/content.config.ts`: `title`, `description`, `pubDate` and `authors`, and optionally `updatedDate`, `links` (shown under the title) and `image` (the preview image for link cards).
+2. Fill in the front matter. The fields are defined in `src/content.config.ts`: `title`, `description`, `pubDate` and `authors`, and optionally `updatedDate`, `links` (shown under the title), `image` (the preview image for link cards) and `icon` (the post's browser-tab icon, a path under `public/` such as `<name>/icon.png`; without it, the post shows the site's icon).
 3. Put the post's figures, animations and demo pages in `public/<name>/`. Show a figure with the `Figure` component, `<Figure src="<name>/figure.png" alt="...">Caption</Figure>`; clicking a figure opens the image at full size, so export detailed diagrams at a resolution that holds up when enlarged. Figures are numbered in page order when the site is built, and each caption starts with its number. To refer to a figure in the text, give it an `id` (`<Figure id="setup" ...>`) and link to it with no link text, `[](#setup)`; the build fills in "Figure 2" or whatever its number is, and stops with an error if no figure has that id. Embed a page that should load only when the reader asks for it, such as a demo, with `EmbedOnClick`.
 
 The site has no page listing the posts; its root redirects to the CCDIP post (`redirects` in `astro.config.mjs`).

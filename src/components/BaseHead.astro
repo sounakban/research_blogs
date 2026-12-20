@@ -10,16 +10,23 @@ interface Props {
   title: string;
   description: string;
   image?: ImageMetadata;
+  icon?: string;  // Tab icon for this page, a path under public/; the site's icon when not set
 }
 
-const { title, description, image } = Astro.props;
+const { title, description, image, icon } = Astro.props;
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<link rel="icon" type="image/svg+xml" href={withBase('favicon.svg')} />
-<link rel="icon" href={withBase('favicon.ico')} />
+{icon ? (
+  <link rel="icon" href={withBase(icon)} />
+) : (
+  <>
+    <link rel="icon" type="image/svg+xml" href={withBase('favicon.svg')} />
+    <link rel="icon" href={withBase('favicon.ico')} />
+  </>
+)}
 <link rel="sitemap" href={withBase('sitemap-index.xml')} />
 <link rel="alternate" type="application/rss+xml" title={SITE_TITLE} href={new URL(withBase('rss.xml'), Astro.site)} />
 <meta name="generator" content={Astro.generator} />
